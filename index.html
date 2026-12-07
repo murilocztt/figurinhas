@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Figurinha Maker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="topo">
+    <div class="logo"><span class="logo-icone">◐</span> Figurinha Maker</div>
+    <p class="sub">Link, imagem, GIF ou vídeo → GIF 512×512 pronto para virar figurinha no WhatsApp</p>
+    <button type="button" id="badge-servidor" class="badge" title="Configurar servidor">Verificando servidor…</button>
+  </header>
+
+  <main class="grade">
+    <!-- 1. Entrada -->
+    <section class="card entrada">
+      <h2><span class="passo">1</span> Fonte</h2>
+
+      <label id="dropzone" class="dropzone" tabindex="0">
+        <input id="arquivo" type="file" accept="image/*,video/*" hidden>
+        <div class="dz-icone">⇪</div>
+        <strong>Arraste um arquivo aqui</strong>
+        <span>ou clique para escolher · ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> uma imagem ou um link</span>
+      </label>
+
+      <form id="form-link" class="linha-link">
+        <input id="link" type="url" placeholder="Link do post (Instagram, TikTok, X…) ou da mídia" autocomplete="off">
+        <button type="submit" class="btn secundario">Carregar</button>
+      </form>
+
+      <p id="status" class="status" role="status"></p>
+
+      <div id="previa-fonte" class="previa-fonte" hidden></div>
+    </section>
+
+    <!-- 2. Ajustes -->
+    <section class="card ajustes">
+      <h2><span class="passo">2</span> Ajustes</h2>
+
+      <div id="grupo-tempo" class="grupo" hidden>
+        <div id="campo-trecho" class="campo destaque" hidden>
+          <label for="t-ini">Trecho a usar <output id="out-trecho"></output></label>
+          <p id="nota-trecho" class="nota"></p>
+          <div class="trecho">
+            <div class="tempo">
+              <input id="t-ini" inputmode="decimal" placeholder="0:00" autocomplete="off" aria-label="Início do trecho">
+              <button type="button" class="mini" data-marcar="ini" title="Usar o tempo atual do vídeo">⏱</button>
+            </div>
+            <span class="til">~</span>
+            <div class="tempo">
+              <input id="t-fim" inputmode="decimal" placeholder="0:10" autocomplete="off" aria-label="Fim do trecho">
+              <button type="button" class="mini" data-marcar="fim" title="Usar o tempo atual do vídeo">⏱</button>
+            </div>
+          </div>
+          <button type="button" id="testar-trecho" class="toggle">▶ Ver trecho</button>
+        </div>
+        <div class="campo">
+          <label for="velocidade">Velocidade <output id="out-velocidade">1×</output></label>
+          <input id="velocidade" type="range" min="0.5" max="2" step="0.25" value="1" list="marcas-vel">
+          <datalist id="marcas-vel"><option value="0.5"></option><option value="1"></option><option value="2"></option></datalist>
+          <div class="linha-vel">
+            <span>½× lento</span>
+            <button type="button" id="reverso" class="toggle" aria-pressed="false">↺ Reverso</button>
+            <span>2× rápido</span>
+          </div>
+          <small id="out-final" class="nota"></small>
+        </div>
+        <div class="campo">
+          <label>Quadros por segundo</label>
+          <div class="chips" data-campo="fps">
+            <button type="button" data-v="8">8</button>
+            <button type="button" data-v="12" class="ativo">12</button>
+            <button type="button" data-v="15">15</button>
+            <button type="button" data-v="20">20</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label>Enquadramento</label>
+        <div class="chips" data-campo="ajuste">
+          <button type="button" data-v="contain" class="ativo">Inteiro</button>
+          <button type="button" data-v="cover">Preencher</button>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label>Fundo</label>
+        <div class="chips" data-campo="fundo">
+          <button type="button" data-v="transparente" class="ativo">Transparente</button>
+          <button type="button" data-v="cor">Cor</button>
+          <input id="cor-fundo" type="color" value="#ffffff" title="Cor do fundo">
+        </div>
+      </div>
+
+      <div class="campo">
+        <label>Tamanho</label>
+        <div class="chips" data-campo="lado">
+          <button type="button" data-v="512" class="ativo">512 px</button>
+          <button type="button" data-v="384">384 px (mais leve)</button>
+        </div>
+      </div>
+
+      <button id="gerar" class="btn primario" disabled>Gerar figurinha</button>
+      <div class="progresso" hidden><div id="barra"></div></div>
+    </section>
+
+    <!-- 3. Resultado -->
+    <section class="card resultado">
+      <h2><span class="passo">3</span> Resultado</h2>
+
+      <div class="palco xadrez">
+        <img id="img-resultado" alt="" draggable="true" hidden>
+        <p id="vazio" class="vazio">A figurinha aparece aqui</p>
+      </div>
+      <p id="info-resultado" class="info"></p>
+
+      <div class="acoes">
+        <button id="baixar" class="btn primario" disabled>Baixar GIF</button>
+        <button id="compartilhar" class="btn secundario" disabled hidden>Compartilhar no WhatsApp</button>
+        <button id="baixar-webp" class="btn secundario" disabled hidden>Baixar WebP</button>
+        <button id="copiar" class="btn fantasma" disabled>Copiar quadro (estático)</button>
+      </div>
+
+      <details class="dica">
+        <summary>Como mandar como figurinha</summary>
+        <ol>
+          <li><b>Computador:</b> baixe o GIF e arraste o arquivo (da pasta ou da barra de downloads) para a conversa no WhatsApp Web/Desktop. Na prévia, escolha <b>Figurinha</b>.</li>
+          <li><b>Celular:</b> toque em <b>Compartilhar no WhatsApp</b> e escolha a conversa.</li>
+          <li>O botão “Copiar” leva só a imagem parada: o navegador não deixa copiar GIF animado.</li>
+          <li><b>Links de redes sociais</b> dependem do servidor estar ligado (indicador verde no topo). Arquivos e links diretos funcionam sempre.</li>
+        </ol>
+      </details>
+
+      <div id="recentes-wrap" hidden>
+        <h3>Recentes</h3>
+        <div id="recentes" class="recentes"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="painel-servidor" class="painel">
+    <form method="dialog">
+      <h2>⚙ Servidor</h2>
+      <p class="nota">O servidor busca vídeos e imagens de links de redes sociais. Normalmente tudo é configurado sozinho pelo link que você recebeu.</p>
+      <p class="nota">Em uso agora: <b id="cfg-atual"></b></p>
+      <label>Endereço do servidor (deixe vazio para automático)
+        <input id="cfg-servidor" type="url" placeholder="https://….trycloudflare.com">
+      </label>
+      <label>Chave de acesso
+        <input id="cfg-chave" type="text" placeholder="chave recebida no link (k=…)" autocomplete="off">
+      </label>
+      <div class="acoes">
+        <button id="cfg-salvar" class="btn primario">Salvar</button>
+        <button id="cfg-auto" class="btn secundario">Usar automático</button>
+        <button id="cfg-fechar" type="button" class="btn fantasma">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="rodape">Tudo é processado no seu navegador. Nada é enviado para servidor.</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

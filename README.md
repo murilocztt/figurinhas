@@ -1,0 +1,78 @@
+# Figurinha Maker
+
+Transforma imagens, GIFs e vídeos (arquivo, link direto ou link de rede social) em GIF 512×512 para virar figurinha no WhatsApp.
+
+- **Site** (`index.html`, `style.css`, `app.js`): fica no GitHub Pages e faz toda a conversão no navegador.
+- **Servidor** (`servidor.py`): roda no seu computador e busca a mídia de links do YouTube, Instagram, TikTok, X etc.
+- **Túnel** (`./iniciar.sh --publico`): deixa o servidor acessível para você e seus amigos pela internet, com chave de acesso.
+
+Arquivos e links diretos funcionam sempre. Links de redes sociais só funcionam enquanto o servidor estiver ligado.
+
+---
+
+## 1. Publicar o site no GitHub Pages (uma vez só)
+
+1. Crie uma conta em <https://github.com> (se ainda não tiver).
+2. Crie um repositório **público** chamado, por exemplo, `figurinhas`
+   (botão **New**; não marque "Add a README").
+3. Instale o Git e o GitHub CLI e faça login:
+   ```bash
+   sudo apt install git gh
+   gh auth login          # escolha GitHub.com → HTTPS → Login with a web browser
+   git config --global user.name  "Seu Nome"
+   git config --global user.email "seu-email@exemplo.com"
+   ```
+4. Na pasta do projeto, envie os arquivos (troque `SEU_USUARIO`):
+   ```bash
+   cd ~/Documentos/figurinha-maker
+   git init -b main
+   git add .
+   git commit -m "Figurinha Maker"
+   git remote add origin https://github.com/SEU_USUARIO/figurinhas.git
+   git push -u origin main
+   ```
+5. No GitHub, abra o repositório → **Settings** → **Pages** →
+   em *Build and deployment* escolha **Deploy from a branch**, branch **main**, pasta **/ (root)** → **Save**.
+6. Em 1–2 minutos o site estará em `https://SEU_USUARIO.github.io/figurinhas/`.
+
+> O `.gitignore` já impede que `.venv`, a chave (`.chave`) e o log do túnel vão para o GitHub.
+
+## 2. Ligar o servidor para você e seus amigos
+
+```bash
+./iniciar.sh --publico
+```
+
+O script:
+- inicia o servidor e abre um túnel HTTPS gratuito da Cloudflare até o seu computador;
+- atualiza o `config.json` no GitHub com o endereço novo do túnel (o site lê esse arquivo);
+- mostra o **link para compartilhar** (e um QR code), no formato
+  `https://SEU_USUARIO.github.io/figurinhas/?k=CHAVE`.
+
+Esse link é sempre o mesmo, então mande uma vez para os amigos. Cada vez que você liga, o site
+descobre sozinho o novo endereço do túnel (pode levar 1–2 minutos para o GitHub Pages atualizar;
+enquanto isso, o "link direto" mostrado no terminal já funciona).
+
+Deixe a janela aberta. **Ctrl+C** desliga tudo, e o site passa a mostrar "servidor desligado".
+
+Opções:
+- `./iniciar.sh --publico --cookies firefox`: usa seu login do navegador (Instagram/Facebook costumam exigir).
+- `./iniciar.sh --publico --nova-chave`: troca a chave. Os links antigos param de funcionar.
+- `./iniciar.sh`: modo só local, em `http://localhost:8787`, sem túnel.
+- `./iniciar.sh --atalho`: cria atalhos no menu de aplicativos para os dois modos.
+
+## Como funciona a chave
+
+- Quem não tem a chave não consegue usar o seu servidor, mesmo sabendo o endereço do túnel.
+- O link `?k=CHAVE` salva a chave no navegador da pessoa e some da barra de endereço.
+- O indicador no topo do site (⚙) mostra se o servidor está conectado e permite configurar manualmente.
+
+## Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| "não consegui enviar ao GitHub" | Rode `gh auth login` de novo e confira `git push` manualmente. |
+| Site diz "servidor desligado", mas está ligado | Espere 1–2 min (atualização do Pages) ou use o link direto do terminal. |
+| "Chave de acesso inválida" | A chave foi trocada; mande o link novo. |
+| YouTube/Instagram falham | Atualize: `.venv/bin/pip install -U "yt-dlp[default]" gallery-dl` e use `--cookies firefox`. |
+| Só veio a imagem de capa | Mesmo caso acima: o yt-dlp não conseguiu o vídeo. |
