@@ -1,0 +1,4 @@
+Coloque aqui seus sons (.mp3, .ogg, .wav, .m4a, .opus).
+Eles aparecem no site na aba "Sons da pasta" da biblioteca, para você e seus amigos.
+O nome do arquivo vira o nome do som (ex.: vine_boom.mp3 -> "vine boom").
+Os arquivos desta pasta NÃO vão para o GitHub (estão no .gitignore).

@@ -57,8 +57,10 @@ async function carregarArquivo(arquivo) {
     else if (tipo.startsWith("image/")) await carregarEstatica(arquivo);
     else throw new Error("Formato não suportado: " + (tipo || "desconhecido"));
 
+    fonte.arquivo = arquivo;
     mostrarPrevia(arquivo);
     els.gerar.disabled = false;
+    if (typeof aoMudarFonte === "function") aoMudarFonte();
     const desc = fonte.tipo === "estatica" ? "imagem estática" : `${fonte.tipo === "video" ? "vídeo" : "animação"} de ${fmt(fonte.total)}`;
     status(`Pronto: ${desc} (${fonte.w}×${fonte.h})`, "ok");
   } catch (e) {
@@ -117,11 +119,12 @@ async function carregarVideo(arquivo) {
 }
 
 /* ---------- trecho (só aparece quando a mídia passa do limite) ---------- */
-const MAX_FIGURINHA = 10; // segundos de figurinha final
+// figurinha final: até 10 s; com som e animada, até 5 s (limite do WhatsApp)
+const limiteFigurinha = () => (typeof somLimite === "function" ? somLimite() : 10);
 let trecho = { ini: 0, fim: 0 };
 
 const velocidade = () => +els.velocidade.value;
-const maxTrecho = () => MAX_FIGURINHA * velocidade(); // em 2× cabem 20 s do vídeo
+const maxTrecho = () => limiteFigurinha() * velocidade(); // em 2× cabem 20 s do vídeo
 
 function parseTempo(txt) {
   const partes = String(txt).trim().replace(",", ".").split(":");
@@ -169,7 +172,7 @@ function lerCampoTrecho(qual) {
   const pedido = trecho.fim - trecho.ini;
   ajustarTrecho("ini"); // o início escolhido manda; o fim é cortado se passar do limite
   if (pedido - (trecho.fim - trecho.ini) > 0.05) {
-    status(`Trecho limitado a ${fmt(trecho.fim - trecho.ini)} (figurinha de até ${MAX_FIGURINHA} s` +
+    status(`Trecho limitado a ${fmt(trecho.fim - trecho.ini)} (figurinha de até ${limiteFigurinha()} s` +
       (velocidade() < 2 ? "; em velocidade 2× cabe o dobro" : "") + ").", "aviso");
   }
   atualizarTempo();
@@ -187,7 +190,7 @@ function atualizarTempo() {
   els.outVelocidade.textContent = String(vel).replace(".", ",") + "×";
 
   // seletor só aparece se a mídia não couber inteira na figurinha
-  const precisa = fonte.total > MAX_FIGURINHA || fonte.total / vel > MAX_FIGURINHA;
+  const precisa = fonte.total > limiteFigurinha() || fonte.total / vel > limiteFigurinha();
   els.campoTrecho.hidden = !precisa;
   if (!precisa) trecho = { ini: 0, fim: fonte.total };
   ajustarTrecho();
@@ -232,6 +235,7 @@ let SERVIDOR = "";
 let CHAVE = "";
 let origemServidor = "";
 let servidorOnline = false;
+let statusServidor = null;
 let avisoCapa = false;
 const REDES = /instagram\.com|tiktok\.com|youtube\.com|youtu\.be|(^|\.)x\.com|twitter\.com|facebook\.com|fb\.watch|reddit\.com|redd\.it|pinterest\.|pin\.it|threads\.net|kwai|tumblr\.com|giphy\.com|tenor\.com|vimeo\.com|twitch\.tv|bsky\.app/i;
 
@@ -285,6 +289,7 @@ async function verificarServidor() {
     const s = await r.json();
     if (r.status === 403) throw new Error(s.erro);
     servidorOnline = !!s.ok;
+    statusServidor = s;
     badge.textContent = `${nome} conectado` + (s.cookies ? ` · cookies: ${s.cookies}` : "");
     badge.className = "badge on";
   } catch (e) {
@@ -440,6 +445,10 @@ async function gerar() {
 
     mostrarResultado(new Blob([gif.bytes()], { type: "image/gif" }), primeiroPng, webpBlob, total);
     status("Figurinha gerada!", "ok");
+    // som (som.js): recorta o áudio e monta MP4/WebP/OGG pelo servidor
+    if (typeof aposGerar === "function") {
+      await aposGerar(resultado, { ini, dur, vel, reverso, estatica, duracaoFinal: estatica ? 0 : total / fps });
+    }
   } catch (e) {
     console.error(e);
     status("Erro ao gerar: " + (e.message || e), "erro");
@@ -452,6 +461,7 @@ async function gerar() {
 function mostrarResultado(blob, png, webpBlob, quadros) {
   const nome = `figurinha_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.gif`;
   resultado = { blob, url: URL.createObjectURL(blob), nome, png, webpBlob };
+  if (typeof limparSaidasSom === "function") limparSaidasSom();
 
   els.img.src = resultado.url;
   els.img.hidden = false;
@@ -480,6 +490,7 @@ function adicionarRecente(r) {
   img.alt = "Figurinha recente";
   img.onclick = () => {
     resultado = r;
+    if (typeof limparSaidasSom === "function") limparSaidasSom();
     els.img.src = r.url;
     els.info.textContent = `${r.nome} · ${kb(r.blob.size)}`;
     els.baixarWebp.hidden = els.baixarWebp.disabled = !r.webpBlob;

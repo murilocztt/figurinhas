@@ -5,6 +5,8 @@
 #                                   (e atualiza o endereço no site do GitHub Pages)
 #   ./iniciar.sh --publico --nova-chave   -> troca a chave (links antigos param de funcionar)
 #   ./iniciar.sh --atalho        -> cria atalho no menu de aplicativos
+#   ./iniciar.sh --parear-bot    -> 1ª vez do bot: mostra o QR code para ligar o número do bot
+#   ./iniciar.sh --bot           -> liga também o bot de figurinhas com som (junto com --publico ou não)
 #   Opções extras vão para o servidor.py, ex.: ./iniciar.sh --publico --cookies firefox
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
@@ -13,12 +15,15 @@ PORTA=8787
 
 MODO=local
 NOVA_CHAVE=""
+COM_BOT=""
 EXTRAS=()
 for a in "$@"; do
   case "$a" in
     --publico) MODO=publico ;;
     --nova-chave) NOVA_CHAVE=1 ;;
     --atalho) MODO=atalho ;;
+    --bot) COM_BOT=1 ;;
+    --parear-bot) MODO=parear ;;
     *) EXTRAS+=("$a") ;;
   esac
 done
@@ -70,6 +75,47 @@ if [ -n "$(find .venv/.atualizado -mtime +6 2>/dev/null)" ]; then
   .venv/bin/pip install -q -U "yt-dlp[default]" yt-dlp-ejs gallery-dl && touch .venv/.atualizado || true
 fi
 
+# ---------------------------------------------------------------- bot (opcional, não oficial)
+NODE_OK=""
+preparar_bot() {
+  local maior
+  maior="$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || true)"
+  if [ -z "$maior" ] || [ "$maior" -lt 20 ]; then
+    # Node 20+ dentro do ambiente do projeto, sem mexer no sistema
+    [ -x .venv/bin/node ] || { echo "Instalando Node.js no ambiente do projeto…"; .venv/bin/pip install -q nodejs-wheel; }
+  fi
+  export PATH="$PASTA/.venv/bin:$PATH"
+  if [ ! -d bot/node_modules ] || [ bot/package.json -nt bot/node_modules ]; then
+    echo "Instalando dependências do bot (só na primeira vez)…"
+    (cd bot && npm install --omit=dev --no-audit --no-fund --loglevel=error) && touch bot/node_modules
+  fi
+  NODE_OK=1
+}
+
+BOT_PID=""
+iniciar_bot() {
+  [ -n "$COM_BOT" ] || return 0
+  if [ ! -f bot/sessao/creds.json ]; then
+    echo "! O bot ainda não foi pareado. Rode primeiro: ./iniciar.sh --parear-bot"
+    return 0
+  fi
+  preparar_bot
+  set -a; [ -f bot/config.env ] && . bot/config.env; set +a
+  node bot/index.js > .bot.log 2>&1 &
+  BOT_PID=$!
+  echo "Bot iniciado (log em .bot.log)."
+}
+
+if [ "$MODO" = parear ]; then
+  preparar_bot
+  set -a; [ -f bot/config.env ] && . bot/config.env; set +a
+  echo
+  echo "ATENÇÃO: o bot usa um cliente NÃO oficial do WhatsApp; o número pode ser banido."
+  echo "Use um chip secundário. Quando aparecer '✓ Bot conectado', aperte Ctrl+C."
+  echo
+  exec node bot/index.js
+fi
+
 RODANDO=""
 curl -s -o /dev/null "http://localhost:$PORTA/api/status" 2>/dev/null && RODANDO=1
 
@@ -80,8 +126,14 @@ if [ "$MODO" = local ]; then
     echo "O servidor já estava rodando. Abri o navegador."
     exit 0
   fi
+  iniciar_bot
   ( sleep 1.5; xdg-open "http://localhost:$PORTA" >/dev/null 2>&1 ) &
-  exec .venv/bin/python servidor.py --porta "$PORTA" "${EXTRAS[@]}"
+  if [ -z "$BOT_PID" ]; then
+    exec .venv/bin/python servidor.py --porta "$PORTA" "${EXTRAS[@]}"
+  fi
+  trap 'kill "$BOT_PID" 2>/dev/null || true' EXIT INT TERM
+  .venv/bin/python servidor.py --porta "$PORTA" "${EXTRAS[@]}" || true
+  exit 0
 fi
 
 # ---------------------------------------------------------------- modo público
@@ -141,11 +193,13 @@ encerrar() {
   echo; echo "Encerrando…"
   [ -n "$TUN_PID" ] && kill "$TUN_PID" 2>/dev/null || true
   [ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null || true
+  [ -n "$BOT_PID" ] && kill "$BOT_PID" 2>/dev/null || true
   publicar_config ""
   exit 0
 }
 trap encerrar EXIT INT TERM
 
+iniciar_bot
 .venv/bin/python servidor.py --porta "$PORTA" --token "$CHAVE" "${EXTRAS[@]}" &
 SRV_PID=$!
 

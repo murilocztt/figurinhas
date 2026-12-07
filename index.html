@@ -119,6 +119,25 @@
       </div>
       <p id="info-resultado" class="info"></p>
 
+      <div id="saidas-som" class="saidas-som" hidden>
+        <div class="linha-som">
+          <button type="button" id="tocar-com-som" class="toggle">▶ Ver com som</button>
+          <span id="info-som" class="nota"></span>
+        </div>
+        <div class="acoes">
+          <button id="baixar-mp4" class="btn primario" disabled>Baixar MP4 com som</button>
+          <button id="compartilhar-mp4" class="btn secundario" hidden>Compartilhar MP4</button>
+          <button id="baixar-par" class="btn secundario" disabled>Par .webp + .ogg</button>
+        </div>
+        <div id="bot-wrap" class="bot" hidden>
+          <div class="linha-link">
+            <input id="bot-numero" type="tel" inputmode="tel" placeholder="Seu WhatsApp com DDD (ex.: 67 99999-9999)" autocomplete="tel">
+            <button type="button" id="bot-enviar" class="btn secundario">🤖 Enviar pelo bot</button>
+          </div>
+          <p class="nota">O bot (<span id="bot-num"></span>) manda a figurinha com som pronta para esse número. É um cliente não oficial.</p>
+        </div>
+      </div>
+
       <div class="acoes">
         <button id="baixar" class="btn primario" disabled>Baixar GIF</button>
         <button id="compartilhar" class="btn secundario" disabled hidden>Compartilhar no WhatsApp</button>
@@ -136,10 +155,85 @@
         </ol>
       </details>
 
+      <details class="dica">
+        <summary>Como fazer figurinha com som</summary>
+        <ol>
+          <li>Escolha um som no card <b>Som</b> e gere a figurinha. Com som, a animação tem até 5 s.</li>
+          <li><b>Pelo editor do WhatsApp (oficial):</b> baixe o <b>MP4 com som</b> e salve no celular (no Android, pode usar Compartilhar → salvar na galeria). No WhatsApp, abra as figurinhas → <b>Criar</b> → escolha o vídeo → toque no ícone de som e mantenha o áudio original.</li>
+          <li><b>Pelo bot:</b> digite seu número e toque em <b>Enviar pelo bot</b>. A figurinha chega pronta; depois é só favoritar ou encaminhar.</li>
+          <li>O <b>par .webp + .ogg</b> serve para outros apps e extensões de figurinha com som.</li>
+          <li>O WhatsApp ainda está liberando esse recurso aos poucos: se não aparecer o ícone de som no editor, atualize o app.</li>
+        </ol>
+      </details>
+
       <div id="recentes-wrap" hidden>
         <h3>Recentes</h3>
         <div id="recentes" class="recentes"></div>
       </div>
+    </section>
+    <!-- Som (opcional) -->
+    <section class="card som">
+      <h2><span class="passo">♪</span> Som <span class="nota">· opcional, para figurinha com som</span></h2>
+
+      <div class="chips" data-som-fonte>
+        <button type="button" data-v="nenhum" class="ativo">Sem som</button>
+        <button type="button" data-v="video" id="chip-som-video" hidden>Som do vídeo</button>
+        <button type="button" data-v="biblioteca">Biblioteca</button>
+        <button type="button" data-v="arquivo">Arquivo ou link</button>
+        <button type="button" data-v="gravar">Gravar voz</button>
+      </div>
+
+      <div id="painel-biblioteca" class="som-painel" hidden>
+        <form id="form-busca-som" class="linha-link">
+          <input id="busca-som" type="search" placeholder="Buscar no MyInstants (ex.: vine boom, tome, bruh)" autocomplete="off">
+          <button type="submit" class="btn secundario">Buscar</button>
+        </form>
+        <div id="classicos" class="chips pequenos"></div>
+        <div class="chips abas" data-aba-som>
+          <button type="button" data-v="resultados" class="ativo">Resultados</button>
+          <button type="button" data-v="favoritos">★ Favoritos</button>
+          <button type="button" data-v="pasta">📁 Sons da pasta</button>
+        </div>
+        <p id="status-sons" class="status"></p>
+        <ul id="lista-sons" class="lista-sons"></ul>
+      </div>
+
+      <div id="painel-arquivo-som" class="som-painel" hidden>
+        <div class="linha-link">
+          <label class="btn secundario arquivo-btn">Escolher arquivo de áudio ou vídeo
+            <input id="arquivo-som" type="file" accept="audio/*,video/*" hidden>
+          </label>
+        </div>
+        <form id="form-link-som" class="linha-link">
+          <input id="link-som" type="url" placeholder="…ou link (MyInstants, YouTube, TikTok…)" autocomplete="off">
+          <button type="submit" class="btn secundario">Usar</button>
+        </form>
+      </div>
+
+      <div id="painel-gravar" class="som-painel" hidden>
+        <div class="linha-som">
+          <button type="button" id="btn-gravar" class="btn secundario">● Gravar</button>
+          <span id="tempo-gravacao" class="nota">Até 10 s. Fale perto do microfone.</span>
+        </div>
+      </div>
+
+      <div id="som-escolhido" class="som-escolhido" hidden>
+        <div class="linha-som">
+          <span class="onda">♪</span>
+          <b id="som-nome"></b>
+          <span id="som-dur" class="nota"></span>
+          <button type="button" id="som-ouvir" class="toggle">▶ Ouvir</button>
+        </div>
+        <div id="campo-som-inicio" class="campo">
+          <label for="som-inicio">Começar o som em <output id="out-som-inicio">0,0 s</output></label>
+          <input id="som-inicio" type="range" min="0" max="0" step="0.1" value="0">
+        </div>
+        <div class="campo">
+          <label for="som-volume">Volume <output id="out-volume">100%</output></label>
+          <input id="som-volume" type="range" min="0" max="2" step="0.05" value="1">
+        </div>
+      </div>
+      <p id="nota-som" class="nota"></p>
     </section>
   </main>
 
@@ -162,8 +256,9 @@
     </form>
   </dialog>
 
-  <footer class="rodape">Tudo é processado no seu navegador. Nada é enviado para servidor.</footer>
+  <footer class="rodape">A conversão é feita no seu navegador. O servidor só busca mídias e sons e monta a versão com som.</footer>
 
   <script src="app.js"></script>
+  <script src="som.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ Transforma imagens, GIFs e vídeos (arquivo, link direto ou link de rede social)
 - **Site** (`index.html`, `style.css`, `app.js`): fica no GitHub Pages e faz toda a conversão no navegador.
 - **Servidor** (`servidor.py`): roda no seu computador e busca a mídia de links do YouTube, Instagram, TikTok, X etc.
 - **Túnel** (`./iniciar.sh --publico`): deixa o servidor acessível para você e seus amigos pela internet, com chave de acesso.
+- **Som** (`som.js` + servidor): figurinhas com som, biblioteca de sons (MyInstants + pasta `sons/`) e bot opcional.
 
 Arquivos e links diretos funcionam sempre. Links de redes sociais só funcionam enquanto o servidor estiver ligado.
 
@@ -61,6 +62,53 @@ Opções:
 - `./iniciar.sh`: modo só local, em `http://localhost:8787`, sem túnel.
 - `./iniciar.sh --atalho`: cria atalhos no menu de aplicativos para os dois modos.
 
+## 3. Figurinhas com som
+
+No card **Som** do site, escolha de onde vem o áudio:
+
+- **Som do vídeo**: usa o áudio do próprio trecho (respeita velocidade e reverso).
+- **Biblioteca**: busca no MyInstants (há atalhos para memes clássicos), **★ Favoritos** (ficam salvos no
+  navegador de cada pessoa) e **📁 Sons da pasta**: os arquivos que você colocar na pasta `sons/`
+  do projeto aparecem para todo mundo que usa o seu servidor.
+- **Arquivo ou link**: um áudio/vídeo seu, ou um link (MyInstants, YouTube, TikTok…).
+- **Gravar voz**: até 10 s pelo microfone.
+
+Com som, a figurinha animada fica com até 5 s; numa imagem parada, ela dura o tempo do som (até 10 s).
+Depois de gerar, o servidor monta:
+
+- **MP4 com som**: para criar a figurinha no editor oficial do WhatsApp
+  (figurinhas → **Criar** → escolher o vídeo → ícone de som → manter o áudio original);
+- **par .webp + .ogg**: o formato usado por apps e extensões de figurinha com som;
+- **envio pelo bot** (se estiver ligado, veja abaixo).
+
+A biblioteca e a montagem com som precisam do servidor ligado. Os sons do MyInstants são buscados na
+hora e não ficam guardados no GitHub; a pasta `sons/` também não vai para o GitHub.
+
+## 4. Bot que envia a figurinha com som pronta (opcional, não oficial)
+
+> ⚠️ O bot usa um cliente **não oficial** do WhatsApp (Baileys + `wa-sound-sticker`). Isso viola os
+> termos do WhatsApp e o número pode ser **banido**. Use um **chip secundário**, nunca o seu número principal.
+
+1. Pareie o número do bot (uma vez só):
+   ```bash
+   ./iniciar.sh --parear-bot
+   ```
+   Escaneie o QR code com o celular **do bot**: WhatsApp → Configurações → Aparelhos conectados →
+   Conectar aparelho. Quando aparecer "✓ Bot conectado", aperte Ctrl+C.
+2. (Recomendado) Limite para quem o bot pode enviar:
+   ```bash
+   cp bot/config.env.exemplo bot/config.env
+   nano bot/config.env        # NUMEROS_PERMITIDOS=55DDDNUMERO,55DDDNUMERO
+   ```
+3. Ligue junto com o servidor:
+   ```bash
+   ./iniciar.sh --publico --bot
+   ```
+4. No site, depois de gerar a figurinha com som, digite o seu número e toque em **Enviar pelo bot**.
+   A figurinha chega na conversa com o bot; aí é só favoritar ou encaminhar.
+
+O Node.js é instalado sozinho dentro do projeto se o do sistema for antigo. Para desparear, apague `bot/sessao/`.
+
 ## Como funciona a chave
 
 - Quem não tem a chave não consegue usar o seu servidor, mesmo sabendo o endereço do túnel.
@@ -76,3 +124,6 @@ Opções:
 | "Chave de acesso inválida" | A chave foi trocada; mande o link novo. |
 | YouTube/Instagram falham | Atualize: `.venv/bin/pip install -U "yt-dlp[default]" gallery-dl` e use `--cookies firefox`. |
 | Só veio a imagem de capa | Mesmo caso acima: o yt-dlp não conseguiu o vídeo. |
+| Busca do MyInstants falha | O site do MyInstants pode ter mudado ou estar fora do ar; use a pasta `sons/` ou um arquivo. |
+| Não aparece o ícone de som no editor do WhatsApp | O recurso ainda está sendo liberado aos poucos; atualize o app. Ou use o bot. |
+| Bot "desconectado" | Veja `.bot.log`. Se a sessão caiu, apague `bot/sessao/` e rode `--parear-bot` de novo. |

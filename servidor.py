@@ -43,7 +43,8 @@ PASTA = Path(__file__).resolve().parent
 LIMITE_MB = 80
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
-EXTS_MIDIA = {".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov", ".m4v", ".apng"}
+EXTS_MIDIA = {".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov", ".m4v", ".apng",
+              ".mp3", ".ogg", ".opus", ".m4a", ".wav"}
 
 ARGS = None
 
@@ -57,7 +58,7 @@ def tentar_direto(url, pasta):
     r = requests.get(url, headers={"User-Agent": UA}, stream=True, timeout=20)
     r.raise_for_status()
     tipo = r.headers.get("Content-Type", "").split(";")[0].strip()
-    if not (tipo.startswith("image/") or tipo.startswith("video/")):
+    if not tipo.startswith(("image/", "video/", "audio/")):
         r.close()
         return None, r.url
     ext = mimetypes.guess_extension(tipo) or ".bin"
@@ -185,6 +186,138 @@ def obter_midia(url, pasta):
                      "rode o servidor com --cookies chrome (ou o navegador onde você está logado).")
 
 
+# ---------------------------------------------------------------- sons
+import base64
+import html as html_lib
+
+PASTA_SONS = PASTA / "sons"
+EXTS_AUDIO = {".mp3", ".ogg", ".opus", ".wav", ".m4a", ".aac", ".flac", ".webm"}
+MYI = "https://www.myinstants.com"
+BOT_URL = os.environ.get("BOT_URL", "http://127.0.0.1:8788")
+PADROES_AUDIO_MYI = [
+    r"preload\(\s*['\"]([^'\"]+\.(?:mp3|ogg|wav|m4a))['\"]",
+    r"play\(\s*['\"]([^'\"]+\.(?:mp3|ogg|wav|m4a))['\"]",
+    r"<audio[^>]+src=[\"']([^\"']+)[\"']",
+    r"[\"'](/media/sounds/[^\"']+\.(?:mp3|ogg|wav|m4a))[\"']",
+]
+
+
+def buscar_myinstants(termo, pagina=1):
+    r = requests.get(f"{MYI}/pt/search/", params={"name": termo, "page": pagina},
+                     headers={"User-Agent": UA}, timeout=20)
+    if r.status_code == 404:
+        return []
+    r.raise_for_status()
+    return extrair_sons(r.text)
+
+
+def extrair_sons(html):
+    """Lê a página de busca do MyInstants: nome, página do som e (se vier) o mp3."""
+    sons, vistos = [], set()
+    blocos = re.split(r'<div[^>]+class="instant(?:\s[^"]*)?"', html)[1:]
+    for b in blocos:
+        a = re.search(r'<a[^>]+href="(/(?:[a-z-]+/)?instant/[^"]+)"[^>]*>(.*?)</a>', b, re.S)
+        if not a:
+            continue
+        pagina = urljoin(MYI, a.group(1))
+        if pagina in vistos:
+            continue
+        vistos.add(pagina)
+        nome = html_lib.unescape(re.sub(r"<[^>]+>", "", a.group(2))).strip()
+        m = re.search(r"play\(\s*['\"]([^'\"]+\.(?:mp3|ogg|wav|m4a))", b)
+        sons.append({"nome": nome or a.group(1).strip("/").split("/")[-1],
+                     "pagina": pagina, "audio": urljoin(MYI, m.group(1)) if m else None})
+    if not sons:  # layout mudou: pega qualquer link de som
+        for href, txt in re.findall(r'href="(/(?:[a-z-]+/)?instant/[^"]+)"[^>]*>(.*?)</a>', html, re.S):
+            pagina = urljoin(MYI, href)
+            nome = html_lib.unescape(re.sub(r"<[^>]+>", "", txt)).strip()
+            if nome and pagina not in vistos:
+                vistos.add(pagina)
+                sons.append({"nome": nome, "pagina": pagina, "audio": None})
+    return sons[:60]
+
+
+def baixar_som(url, pasta):
+    """Página ou mp3 do MyInstants, link direto de áudio ou até um vídeo de rede social."""
+    caminho = urlparse(url).path
+    host = (urlparse(url).hostname or "").lower()
+    if host.endswith("myinstants.com") and not re.search(r"\.(mp3|ogg|wav|m4a)$", caminho, re.I):
+        html = requests.get(url, headers={"User-Agent": UA}, timeout=20).text
+        achado = next((m for p in PADROES_AUDIO_MYI if (m := re.search(p, html, re.I))), None)
+        if not achado:
+            raise FalhaMidia("Não achei o áudio nessa página do MyInstants.")
+        url = urljoin(url, achado.group(1))
+    if host.endswith("myinstants.com"):
+        r = requests.get(url, headers={"User-Agent": UA, "Referer": MYI + "/"}, stream=True, timeout=20)
+        r.raise_for_status()
+        ext = Path(urlparse(url).path).suffix or ".mp3"
+        return salvar_stream(r, pasta / f"som{ext}")
+    arq, _ = obter_midia(url, pasta)  # link de vídeo/áudio qualquer
+    return arq
+
+
+def sons_locais():
+    if not PASTA_SONS.is_dir():
+        return []
+    return [{"nome": p.stem.replace("_", " ").replace("-", " "), "arquivo": p.name}
+            for p in sorted(PASTA_SONS.iterdir(), key=lambda p: p.name.lower())
+            if p.is_file() and p.suffix.lower() in EXTS_AUDIO]
+
+
+def duracao_midia(arq):
+    try:
+        saida = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", str(arq)], capture_output=True, text=True, timeout=20)
+        return float(saida.stdout.strip())
+    except (ValueError, subprocess.SubprocessError, FileNotFoundError):
+        return 0.0
+
+
+def ff(*args):
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *map(str, args)],
+                   check=True, timeout=120, capture_output=True)
+
+
+def montar_figurinha_som(gif, wav, fundo):
+    """GIF (da interface) + WAV (já recortado no navegador) -> MP4 com som, WebP animado e OGG/Opus."""
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "in.gif").write_bytes(gif)
+        (t / "in.wav").write_bytes(wav)
+        dur = min(max(duracao_midia(t / "in.wav"), 0.3), 10)
+
+        # áudio no formato das figurinhas/notas de voz do WhatsApp
+        ff("-i", t / "in.wav", "-vn", "-ac", 1, "-ar", 48000, "-c:a", "libopus", "-b:a", "48k", t / "som.ogg")
+
+        # MP4 para o editor oficial (sem transparência: usa a cor de fundo)
+        cor = fundo if re.fullmatch(r"#[0-9a-fA-F]{6}", fundo or "") else "#ffffff"
+        ff("-f", "lavfi", "-i", f"color=c=0x{cor[1:]}:s=512x512:r=30",
+           "-ignore_loop", 0, "-i", t / "in.gif", "-i", t / "in.wav",
+           "-filter_complex", "[1:v]scale=512:512:flags=lanczos[g];[0:v][g]overlay=format=auto,format=yuv420p[v]",
+           "-map", "[v]", "-map", "2:a", "-t", f"{dur:.3f}",
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-c:a", "aac", "-b:a", "128k",
+           "-movflags", "+faststart", t / "figurinha.mp4")
+
+        # WebP animado (mantém transparência) para o par .webp + .ogg
+        for q in (70, 55, 40, 28):
+            ff("-ignore_loop", 0, "-i", t / "in.gif", "-t", f"{dur:.3f}",
+               "-vf", "fps=15,scale=512:512:flags=lanczos", "-c:v", "libwebp", "-lossless", 0,
+               "-q:v", q, "-loop", 0, "-an", t / "figurinha.webp")
+            if (t / "figurinha.webp").stat().st_size <= 900_000:
+                break
+
+        b64 = lambda n: base64.b64encode((t / n).read_bytes()).decode()
+        return {"duracao": round(dur, 2), "mp4": b64("figurinha.mp4"),
+                "webp": b64("figurinha.webp"), "ogg": b64("som.ogg")}
+
+
+def status_bot():
+    try:
+        return requests.get(BOT_URL + "/status", timeout=0.7).json()
+    except Exception:
+        return None
+
+
 # ---------------------------------------------------------------- servidor
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
@@ -224,14 +357,92 @@ class Handler(SimpleHTTPRequestHandler):
         rota = urlparse(self.path)
         if not self.autorizado(rota):
             return
+        q = {k: v[0] for k, v in parse_qs(rota.query).items()}
         if rota.path == "/api/status":
             return self.json(200, {"ok": True, "cookies": ARGS.cookies,
-                                   "cobalt": bool(os.environ.get("COBALT_URL"))})
+                                   "cobalt": bool(os.environ.get("COBALT_URL")),
+                                   "sons_locais": len(sons_locais()), "bot": status_bot()})
         if rota.path == "/api/midia":
-            return self.midia(parse_qs(rota.query).get("url", [""])[0])
-        if rota.path.endswith(".py"):
+            return self.midia(q.get("url", ""))
+        if rota.path == "/api/sons/buscar":
+            try:
+                return self.json(200, {"sons": buscar_myinstants(q.get("q", "").strip()[:80] or "meme",
+                                                                int(q.get("p", "1") or 1))})
+            except Exception as e:
+                return self.json(502, {"erro": f"Não consegui buscar no MyInstants ({type(e).__name__})."})
+        if rota.path == "/api/sons/audio":
+            return self.som_remoto(q.get("url", ""))
+        if rota.path == "/api/sons/locais":
+            return self.json(200, {"sons": sons_locais()})
+        if rota.path == "/api/sons/local":
+            nomes = {s["arquivo"] for s in sons_locais()}
+            arquivo = q.get("arquivo", "")
+            if arquivo not in nomes:  # só arquivos listados (sem ../)
+                return self.json(404, {"erro": "Som não encontrado."})
+            return self.enviar_arquivo(PASTA_SONS / arquivo)
+        if rota.path.endswith(".py") or rota.path.startswith("/sons/") or rota.path.startswith("/bot/"):
             return self.send_error(404)
         return super().do_GET()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.end_headers()
+
+    def do_POST(self):
+        rota = urlparse(self.path)
+        if not self.autorizado(rota):
+            return
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if tamanho > 40 * 1024 * 1024:
+            return self.json(413, {"erro": "Arquivo grande demais."})
+        try:
+            dados = json.loads(self.rfile.read(tamanho) or b"{}")
+            gif = base64.b64decode(dados.get("gif", ""))
+            wav = base64.b64decode(dados.get("wav", ""))
+        except Exception:
+            return self.json(400, {"erro": "Pedido inválido."})
+        if not gif or not wav:
+            return self.json(400, {"erro": "Faltou a figurinha ou o som."})
+
+        if rota.path == "/api/som/montar":
+            try:
+                return self.json(200, montar_figurinha_som(gif, wav, dados.get("fundo", "")))
+            except subprocess.CalledProcessError as e:
+                return self.json(500, {"erro": "ffmpeg falhou: " + e.stderr.decode(errors="ignore")[-300:]})
+        if rota.path == "/api/bot/enviar":
+            try:
+                r = requests.post(BOT_URL + "/enviar", json={
+                    "gif": dados["gif"], "wav": dados["wav"], "para": str(dados.get("para", "")),
+                }, timeout=180)
+                return self.json(r.status_code, r.json())
+            except requests.RequestException:
+                return self.json(503, {"erro": "O bot não está rodando."})
+        return self.json(404, {"erro": "Rota desconhecida."})
+
+    def som_remoto(self, url):
+        if not re.match(r"^https?://", url):
+            return self.json(400, {"erro": "URL inválida."})
+        print(f"♪ {url}")
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                arq = baixar_som(url, Path(tmp))
+            except FalhaMidia as e:
+                return self.json(422, {"erro": str(e)})
+            except Exception as e:
+                return self.json(502, {"erro": f"Não consegui baixar o som ({type(e).__name__})."})
+            return self.enviar_arquivo(arq)
+
+    def enviar_arquivo(self, arq):
+        dados = Path(arq).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(str(arq))[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(len(dados)))
+        self.send_header("X-Nome", Path(arq).name)
+        self.end_headers()
+        self.wfile.write(dados)
 
     def midia(self, url):
         if not re.match(r"^https?://", url):
@@ -312,6 +523,8 @@ def main():
 
     mimetypes.add_type("image/webp", ".webp")
     mimetypes.add_type("video/mp4", ".m4v")
+    mimetypes.add_type("audio/ogg", ".opus")
+    mimetypes.add_type("audio/mp4", ".m4a")
     srv = ThreadingHTTPServer(("0.0.0.0" if ARGS.rede else "127.0.0.1", ARGS.porta), Handler)
     sufixo = f"/?k={ARGS.token}" if ARGS.token else ""
     print(f"Figurinha Maker rodando em http://localhost:{ARGS.porta}{sufixo}  (Ctrl+C para sair)")

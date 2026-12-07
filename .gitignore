@@ -2,3 +2,9 @@
 __pycache__/
 .chave
 .tunel.log
+.bot.log
+bot/node_modules/
+bot/sessao/
+bot/config.env
+sons/*
+!sons/COMO-USAR.txt
