@@ -40,8 +40,8 @@ from urllib.parse import parse_qs, urljoin, urlparse
 import requests
 
 PASTA = Path(__file__).resolve().parent
-LIMITE_MB = 80
-LIMITE_MIN = 5  # vídeos mais longos são recusados antes de baixar (poupa o servidor)
+LIMITE_MB = 150  # cabe um vídeo de 10 min em 480p
+LIMITE_MIN = 10  # vídeos mais longos são recusados antes de baixar (poupa o servidor)
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 EXTS_MIDIA = {".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov", ".m4v", ".apng",

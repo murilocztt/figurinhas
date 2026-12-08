@@ -3,7 +3,7 @@
 
 const GIFENC_URL = "https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js";
 const RECORTE_URL = "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
-const LIMITE_VIDEO_MIN = 5; // vídeos mais longos são recusados (o servidor tem a mesma trava)
+const LIMITE_VIDEO_MIN = 10; // vídeos mais longos são recusados (o servidor tem a mesma trava)
 const LIMITE_ARQUIVO_MB = 300;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];

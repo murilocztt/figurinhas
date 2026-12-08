@@ -50,6 +50,9 @@ let somEscolhido = null; // { nome, blob, buffer, chave, ini, fim }
 let somSaida = null;
 let audioCtx = null;
 let estante = { id: "", pagina: 1, termo: "" };
+const SONS_POR_VEZ = 16; // cards mostrados de cada vez; o resto fica na reserva até "Mostrar mais"
+let reservaPads = [];
+let temMaisPagina = false;
 let tocandoAgora = null; // { parar, botao }
 const cacheBlobs = new Map();
 
@@ -250,14 +253,16 @@ async function abrirEstante(id, pagina = 1) {
   if (id !== "busca") estante.termo = nova ? "" : estante.termo;
   if (nova) { desenharEstantes(); somEls.lista.replaceChildren(); }
   somEls.mais.hidden = true;
+  reservaPads = [];
+  temMaisPagina = false;
 
   if (id === "bolso") {
-    renderPads(SONS_BOLSO.map((s) => ({ nome: s.nome, id: s.id, origem: "bolso" })));
+    mostrarPads(SONS_BOLSO.map((s) => ({ nome: s.nome, id: s.id, origem: "bolso" })));
     return statusSons("Feitos aqui mesmo, funcionam sem internet.");
   }
   if (id === "favoritos") {
     const f = favoritos();
-    renderPads(f);
+    mostrarPads(f);
     return statusSons(f.length ? "" : "Toque na estrela de um som para guardar aqui.");
   }
   statusSons(nova ? "Carregando…" : "Carregando mais…");
@@ -276,12 +281,24 @@ async function abrirEstante(id, pagina = 1) {
       itens = j.sons.map((s) => ({ nome: s.nome, url: s.audio || s.pagina, origem: "myinstants" }));
     }
     if (estante.id !== id) return; // trocou de estante enquanto carregava
-    renderPads(itens, !nova);
-    somEls.mais.hidden = id === "pasta" || itens.length < 20;
+    temMaisPagina = id !== "pasta" && itens.length >= 20;
+    mostrarPads(itens, !nova);
     statusSons(itens.length || !nova ? "" : id === "busca" ? "Nada com esse nome. Tente outra palavra." : "Nada por aqui agora.");
   } catch (e) {
     statusSons(e.message, "erro");
   }
+}
+
+// mostra um lote de cards; o que sobrar aparece no próximo "Mostrar mais" sem buscar de novo
+function mostrarPads(itens, acrescentar = false) {
+  reservaPads = itens.slice(SONS_POR_VEZ);
+  renderPads(itens.slice(0, SONS_POR_VEZ), acrescentar);
+  somEls.mais.hidden = !reservaPads.length && !temMaisPagina;
+}
+
+function mostrarMaisSons() {
+  if (reservaPads.length) mostrarPads(reservaPads, true);
+  else abrirEstante(estante.id, estante.pagina + 1);
 }
 
 function buscarSons(termo) {
@@ -881,7 +898,7 @@ somEls.botEnviar.addEventListener("click", async () => {
 
 /* ---------- eventos e início ---------- */
 somEls.formBusca.addEventListener("submit", (e) => { e.preventDefault(); buscarSons(somEls.busca.value); });
-somEls.mais.addEventListener("click", () => abrirEstante(estante.id, estante.pagina + 1));
+somEls.mais.addEventListener("click", mostrarMaisSons);
 somEls.volume.addEventListener("input", () => { somEls.outVolume.textContent = Math.round(+somEls.volume.value * 100) + "%"; marcarDesatualizado(); });
 try { somEls.botNumero.value = localStorage.getItem(SOM_LS.numero) || ""; } catch {}
 
