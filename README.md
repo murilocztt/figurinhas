@@ -62,27 +62,41 @@ Opções:
 - `./iniciar.sh`: modo só local, em `http://localhost:8787`, sem túnel.
 - `./iniciar.sh --atalho`: cria atalhos no menu de aplicativos para os dois modos.
 
-## 3. Figurinhas com som
+## 3. Editor e figurinhas com som
 
-No card **Som** do site, escolha de onde vem o áudio:
+A prévia à esquerda mostra a figurinha animada ao vivo, exatamente como vai sair. Dá para ver em fundo
+transparente, numa conversa ou no escuro, e o botão ▶ toca a prévia junto com o som. Arraste na prévia
+para mover a imagem (a roda do mouse dá zoom) ou o texto.
 
-- **Som do vídeo**: usa o áudio do próprio trecho (respeita velocidade e reverso).
-- **Biblioteca**: busca no MyInstants (há atalhos para memes clássicos), **★ Favoritos** (ficam salvos no
-  navegador de cada pessoa) e **📁 Sons da pasta**: os arquivos que você colocar na pasta `sons/`
-  do projeto aparecem para todo mundo que usa o seu servidor.
-- **Arquivo ou link**: um áudio/vídeo seu, ou um link (MyInstants, YouTube, TikTok…).
-- **Gravar voz**: até 10 s pelo microfone.
+Abas do editor:
+
+- **Som**: bibliotecas prontas, em pads para ouvir e usar com um toque:
+  *Em alta*, categorias do MyInstants (Memes, Reações, Áudios de zap, TikTok, Games, TV, Futebol…), busca,
+  **Efeitos de bolso** (boom, boing, buzina, ba-dum-tss… gerados no próprio navegador, funcionam sem
+  servidor), **★ Favoritos** e **Da sua pasta** (arquivos da pasta `sons/` do servidor). Também: som do
+  vídeo, arquivo, link (MyInstants, YouTube, TikTok…) ou gravar a voz. Escolha a parte do som arrastando
+  a janela sobre a forma de onda.
+- **Tempo**: trecho do vídeo numa linha do tempo com miniaturas, velocidade (0,5× a 2×), direção
+  (para frente, de trás pra frente, bumerangue) e quadros por segundo.
+- **Movimento**: desespero, coração, balanço, pulo, gelatina, giro, zoom dramático, sai correndo,
+  flutuando; intensidade; e até 2 efeitos por cima (suor, choro, corações, brilho, confuso, raiva, fogo, sono).
+- **Texto**: frases prontas, estilos meme, adesivo e etiqueta, cores e animação (pulsando, tremendo,
+  palavra por palavra).
+- **Visual**: tirar o fundo da foto (IA no navegador; baixa ~40 MB na primeira vez), contorno de adesivo,
+  sombra, filtros (P&B, fritado, quente, frio, neon), enquadramento, zoom, fundo e tamanho.
 
 Com som, a figurinha animada fica com até 5 s; numa imagem parada, ela dura o tempo do som (até 10 s).
-Depois de gerar, o servidor monta:
+Depois de gerar:
 
 - **MP4 com som**: para criar a figurinha no editor oficial do WhatsApp
-  (figurinhas → **Criar** → escolher o vídeo → ícone de som → manter o áudio original);
-- **par .webp + .ogg**: o formato usado por apps e extensões de figurinha com som;
+  (figurinhas → **Criar** → escolher o vídeo → ícone de som → manter o áudio original).
+  Com o servidor ligado, ele monta o MP4; desligado, o próprio navegador grava o vídeo (Chrome/Edge).
+- **par .webp + .ogg** (precisa do servidor): o formato usado por apps e extensões de figurinha com som;
 - **envio pelo bot** (se estiver ligado, veja abaixo).
 
-A biblioteca e a montagem com som precisam do servidor ligado. Os sons do MyInstants são buscados na
-hora e não ficam guardados no GitHub; a pasta `sons/` também não vai para o GitHub.
+As últimas 24 figurinhas ficam guardadas no navegador, em **Suas figurinhas**.
+Os sons do MyInstants são buscados na hora e não ficam guardados no GitHub; a pasta `sons/` também não vai
+para o GitHub.
 
 ## 4. Bot que envia a figurinha com som pronta (opcional, não oficial)
 

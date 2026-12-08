@@ -211,6 +211,27 @@ def buscar_myinstants(termo, pagina=1):
     return extrair_sons(r.text)
 
 
+# listas prontas do MyInstants: "em-alta" (Brasil), "mundo", "recentes" ou uma categoria
+CATEGORIAS_MYI = {"memes", "reactions", "sound effects", "whatsapp audios", "games", "tiktok trends",
+                  "viral", "television", "movies", "music", "sports", "anime & manga", "pranks", "politics"}
+
+
+def lista_myinstants(lista, pagina=1):
+    caminhos = {"em-alta": "/pt/index/br/", "mundo": "/pt/index/us/", "recentes": "/pt/recent/"}
+    if lista in caminhos:
+        caminho = caminhos[lista]
+    elif lista in CATEGORIAS_MYI:
+        caminho = f"/pt/categories/{lista}/br/"
+    else:
+        raise ValueError("lista desconhecida")
+    r = requests.get(MYI + caminho, params={"page": pagina} if pagina > 1 else None,
+                     headers={"User-Agent": UA}, timeout=20)
+    if r.status_code == 404:
+        return []
+    r.raise_for_status()
+    return extrair_sons(r.text)
+
+
 def extrair_sons(html):
     """Lê a página de busca do MyInstants: nome, página do som e (se vier) o mp3."""
     sons, vistos = [], set()
@@ -370,6 +391,14 @@ class Handler(SimpleHTTPRequestHandler):
                                                                 int(q.get("p", "1") or 1))})
             except Exception as e:
                 return self.json(502, {"erro": f"Não consegui buscar no MyInstants ({type(e).__name__})."})
+        if rota.path == "/api/sons/lista":
+            try:
+                return self.json(200, {"sons": lista_myinstants(q.get("c", "em-alta"),
+                                                                max(1, int(q.get("p", "1") or 1)))})
+            except ValueError:
+                return self.json(400, {"erro": "Lista de sons desconhecida."})
+            except Exception as e:
+                return self.json(502, {"erro": f"Não consegui abrir o MyInstants ({type(e).__name__})."})
         if rota.path == "/api/sons/audio":
             return self.som_remoto(q.get("url", ""))
         if rota.path == "/api/sons/locais":
