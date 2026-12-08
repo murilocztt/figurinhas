@@ -3,6 +3,8 @@
 
 const GIFENC_URL = "https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js";
 const RECORTE_URL = "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
+const LIMITE_VIDEO_MIN = 5; // vídeos mais longos são recusados (o servidor tem a mesma trava)
+const LIMITE_ARQUIVO_MB = 300;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -59,6 +61,9 @@ async function carregarArquivo(arquivo) {
   status("");
   try {
     const tipo = arquivo.type || adivinharTipo(arquivo.name);
+    if (arquivo.size > LIMITE_ARQUIVO_MB * 1024 * 1024) {
+      throw new Error(`Esse arquivo tem ${kb(arquivo.size)}. O limite é ${LIMITE_ARQUIVO_MB} MB: corte o trecho que você quer antes.`);
+    }
     if (tipo.startsWith("video/")) await carregarVideo(arquivo);
     else if (tipo === "image/gif" || tipo === "image/webp" || tipo === "image/apng") await carregarAnimada(arquivo, tipo);
     else if (tipo.startsWith("image/")) await carregarEstatica(arquivo);
@@ -142,6 +147,10 @@ async function carregarVideo(arquivo) {
     video.onloadeddata = ok;
     video.onerror = () => erro(new Error("O navegador não abre esse formato de vídeo. Tente MP4 ou WebM."));
   });
+  if (video.duration > LIMITE_VIDEO_MIN * 60) {
+    URL.revokeObjectURL(url);
+    throw new Error(`Esse vídeo tem ${mmss(video.duration)}. O limite é ${LIMITE_VIDEO_MIN} minutos: corte o trecho que você quer antes de mandar.`);
+  }
   fonte = { tipo: "video", video, url, total: video.duration, w: video.videoWidth, h: video.videoHeight };
   configurarTempo();
 }

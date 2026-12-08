@@ -41,6 +41,7 @@ import requests
 
 PASTA = Path(__file__).resolve().parent
 LIMITE_MB = 80
+LIMITE_MIN = 5  # vídeos mais longos são recusados antes de baixar (poupa o servidor)
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 EXTS_MIDIA = {".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov", ".m4v", ".apng",
@@ -81,12 +82,15 @@ def tentar_ytdlp(url, pasta):
         import yt_dlp
     except ImportError:
         return None
+    tem_ffmpeg = bool(shutil.which("ffmpeg"))
     opts = {
         "outtmpl": str(pasta / "ytdlp.%(ext)s"),
-        # figurinha não tem som: aceita vídeo sem áudio (o YouTube quase não tem mais
-        # arquivos com áudio+vídeo juntos). Nada para juntar, então não depende de merge.
-        "format": ("bv*[height<=720][ext=mp4]/bv*[height<=720]/b[height<=720]/"
-                   "bv*[ext=mp4]/bv*/b"),
+        # vídeo COM áudio (para usar o som original). X e YouTube mandam vídeo e áudio
+        # separados: o ffmpeg junta num MP4. 480p basta para uma figurinha de 512 px.
+        "format": ("bv*[height<=480][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]/"
+                   "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b") if tem_ffmpeg else
+                  "b[height<=720]/b/bv*[height<=720]/bv*",
+        "merge_output_format": "mp4",
         "quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True,
         "playlist_items": "1", "max_filesize": LIMITE_MB * 1024 * 1024,
         "http_headers": {"User-Agent": UA},
@@ -95,7 +99,13 @@ def tentar_ytdlp(url, pasta):
         opts["cookiesfrombrowser"] = (ARGS.cookies,)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.download([url])
+            info = ydl.extract_info(url, download=False)  # só os dados: confere a duração antes
+            if info.get("_type") == "playlist" and info.get("entries"):
+                info = next(iter(info["entries"]))
+            conferir_duracao(info.get("duration"))
+            ydl.process_ie_result(info, download=True)
+    except FalhaMidia:
+        raise
     except Exception as e:
         print(f"  yt-dlp: {str(e).splitlines()[0][:160]}")
         return None
@@ -168,7 +178,21 @@ def primeiro_arquivo(pasta, prefixo=""):
     return None
 
 
+def conferir_duracao(segundos):
+    if segundos and segundos > LIMITE_MIN * 60:
+        m, s = divmod(int(segundos), 60)
+        raise FalhaMidia(f"Esse vídeo tem {m}:{s:02d}. O limite é {LIMITE_MIN} minutos: "
+                         "corte o trecho que você quer antes de mandar.")
+
+
 def obter_midia(url, pasta):
+    arq, origem = _obter_midia(url, pasta)
+    if arq.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".apng"}:
+        conferir_duracao(duracao_midia(arq))  # vale para qualquer caminho (direto, gallery-dl…)
+    return arq, origem
+
+
+def _obter_midia(url, pasta):
     try:
         arq, final = tentar_direto(url, pasta)
         if arq:

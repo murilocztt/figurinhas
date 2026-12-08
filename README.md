@@ -86,6 +86,8 @@ Abas do editor:
   sombra, filtros (P&B, fritado, quente, frio, neon), enquadramento, zoom, fundo e tamanho.
 
 Com som, a figurinha animada fica com até 5 s; numa imagem parada, ela dura o tempo do som (até 10 s).
+Vídeos podem ter no máximo 5 minutos (e arquivos até 300 MB): o servidor confere a duração antes de
+baixar, para não ficar sobrecarregado. Links de redes sociais vêm com o áudio original, em até 480p.
 Depois de gerar:
 
 - **MP4 com som**: para criar a figurinha no editor oficial do WhatsApp

@@ -640,7 +640,7 @@ async function audioDoVideo() {
   try {
     fonte.audioDecodificado = await ctxAudio().decodeAudioData(await fonte.arquivo.arrayBuffer());
   } catch {
-    throw new Error("Esse vídeo não tem som, ou o navegador não conseguiu ler o áudio dele.");
+    throw new Error("Esse vídeo veio sem faixa de som. Se ele veio de um link, reinicie o servidor (iniciar.sh) para ele baixar o vídeo com áudio.");
   }
   return fonte.audioDecodificado;
 }
