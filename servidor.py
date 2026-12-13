@@ -323,30 +323,45 @@ def ff(*args):
                    check=True, timeout=120, capture_output=True)
 
 
-def montar_figurinha_som(gif, wav, fundo):
-    """GIF (da interface) + WAV (já recortado no navegador) -> MP4 com som, WebP animado e OGG/Opus."""
+def montar_figurinha_som(gif, wav, fundo, quadros=None, ext="webp", fps=12):
+    """Quadros (ou o GIF, se vierem só ele) + WAV (já recortado no navegador) -> MP4 com som,
+    WebP animado e OGG/Opus. Os quadros chegam com as cores reais (o GIF tem só 256 por quadro),
+    então o vídeo sai sem as manchas da paleta do GIF."""
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        (t / "in.gif").write_bytes(gif)
         (t / "in.wav").write_bytes(wav)
         dur = min(max(duracao_midia(t / "in.wav"), 0.3), 10)
+
+        if quadros:
+            for i, q in enumerate(quadros):
+                (t / f"q{i:04d}.{ext}").write_bytes(q)
+            # repete a sequência até o fim do som
+            entrada = ["-stream_loop", -1, "-framerate", fps, "-i", t / f"q%04d.{ext}"]
+        else:
+            (t / "in.gif").write_bytes(gif)
+            entrada = ["-ignore_loop", 0, "-i", t / "in.gif"]
 
         # áudio no formato das figurinhas/notas de voz do WhatsApp
         ff("-i", t / "in.wav", "-vn", "-ac", 1, "-ar", 48000, "-c:a", "libopus", "-b:a", "48k", t / "som.ogg")
 
-        # MP4 para o editor oficial (sem transparência: usa a cor de fundo)
+        # MP4 para o editor oficial (sem transparência: usa a cor de fundo). Feito para o WhatsApp e
+        # celulares aceitarem: 30 quadros/s constantes, perfil Main sem B-frames (sem "edit list",
+        # que faz alguns apps mostrarem só o primeiro quadro), quadro-chave a cada segundo, AAC estéreo.
         cor = fundo if re.fullmatch(r"#[0-9a-fA-F]{6}", fundo or "") else "#ffffff"
         ff("-f", "lavfi", "-i", f"color=c=0x{cor[1:]}:s=512x512:r=30",
-           "-ignore_loop", 0, "-i", t / "in.gif", "-i", t / "in.wav",
-           "-filter_complex", "[1:v]scale=512:512:flags=lanczos[g];[0:v][g]overlay=format=auto,format=yuv420p[v]",
+           *entrada, "-i", t / "in.wav",
+           "-filter_complex", "[1:v]fps=30,scale=512:512:flags=lanczos[g];"
+                              "[0:v][g]overlay=format=auto,format=yuv420p[v]",
            "-map", "[v]", "-map", "2:a", "-t", f"{dur:.3f}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-c:a", "aac", "-b:a", "128k",
-           "-movflags", "+faststart", t / "figurinha.mp4")
+           "-c:v", "libx264", "-preset", "medium", "-crf", 20, "-profile:v", "main", "-level", "3.1",
+           "-bf", 0, "-g", 30, "-r", 30, "-fps_mode", "cfr", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "128k", "-ar", 44100, "-ac", 2,
+           "-map_metadata", -1, "-movflags", "+faststart", t / "figurinha.mp4")
 
         # WebP animado (mantém transparência) para o par .webp + .ogg
-        for q in (70, 55, 40, 28):
-            ff("-ignore_loop", 0, "-i", t / "in.gif", "-t", f"{dur:.3f}",
-               "-vf", "fps=15,scale=512:512:flags=lanczos", "-c:v", "libwebp", "-lossless", 0,
+        vf = ("fps=15," if fps > 15 or not quadros else "") + "scale=512:512:flags=lanczos"
+        for q in (75, 60, 45, 30):
+            ff(*entrada, "-t", f"{dur:.3f}", "-vf", vf, "-c:v", "libwebp", "-lossless", 0,
                "-q:v", q, "-loop", 0, "-an", t / "figurinha.webp")
             if (t / "figurinha.webp").stat().st_size <= 900_000:
                 break
@@ -462,7 +477,14 @@ class Handler(SimpleHTTPRequestHandler):
 
         if rota.path == "/api/som/montar":
             try:
-                return self.json(200, montar_figurinha_som(gif, wav, dados.get("fundo", "")))
+                quadros, ext, fps = None, "webp", 12
+                if isinstance(dados.get("quadros"), list) and 0 < len(dados["quadros"]) <= 600:
+                    ext = dados.get("ext") if dados.get("ext") in ("webp", "png", "jpg") else "png"
+                    fps = min(max(int(dados.get("fps") or 12), 1), 60)
+                    quadros = [base64.b64decode(q) for q in dados["quadros"]]
+                return self.json(200, montar_figurinha_som(gif, wav, dados.get("fundo", ""), quadros, ext, fps))
+            except ValueError:
+                return self.json(400, {"erro": "Quadros inválidos."})
             except subprocess.CalledProcessError as e:
                 return self.json(500, {"erro": "ffmpeg falhou: " + e.stderr.decode(errors="ignore")[-300:]})
         if rota.path == "/api/bot/enviar":

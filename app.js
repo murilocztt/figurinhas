@@ -666,6 +666,69 @@ els.removerFundo.addEventListener("click", async () => {
   }
 });
 
+/* ---------- cores do GIF ----------
+   O GIF só tem 256 cores por quadro. A paleta sai das cores reais (RGB 5-6-5, sem gastar cor com a
+   transparência) e um pontilhado ordenado leve esconde os degraus entre tons vizinhos: sem ele, rostos e
+   fundos lisos viram manchas. O pontilhado ordenado é estável de um quadro para o outro (não "ferve"). */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16 - 0.5);
+function quantizarQuadro(data, lado, transparente) {
+  const { quantize } = gifenc;
+  const n = lado * lado;
+  let amostra = data;
+  if (transparente) {
+    amostra = new Uint8Array(n * 4);
+    let k = 0;
+    for (let i = 0; i < n * 4; i += 4) {
+      if (data[i + 3] < 128) continue;
+      amostra[k] = data[i]; amostra[k + 1] = data[i + 1]; amostra[k + 2] = data[i + 2]; amostra[k + 3] = 255;
+      k += 4;
+    }
+    amostra = amostra.subarray(0, k);
+  }
+  const paleta = amostra.length ? quantize(amostra, transparente ? 255 : 256, { format: "rgb565" }) : [[0, 0, 0]];
+  const nc = paleta.length;
+  const pr = new Int32Array(nc), pg = new Int32Array(nc), pb = new Int32Array(nc);
+  paleta.forEach((c, i) => { pr[i] = c[0]; pg[i] = c[1]; pb[i] = c[2]; });
+  // passo típico entre cores vizinhas da paleta = força do pontilhado
+  const viz = [];
+  for (let i = 0; i < nc; i++) {
+    let m = Infinity;
+    for (let j = 0; j < nc; j++) if (j !== i) {
+      const d = (pr[i] - pr[j]) ** 2 + (pg[i] - pg[j]) ** 2 + (pb[i] - pb[j]) ** 2;
+      if (d < m) m = d;
+    }
+    viz.push(Math.sqrt(m));
+  }
+  viz.sort((a, b) => a - b);
+  const forca = Math.min(18, (viz[viz.length >> 1] || 0) * 1.1);
+  const cache = new Int16Array(1 << 18).fill(-1);
+  const ti = transparente ? nc : -1;
+  if (transparente) paleta.push([0, 0, 0]);
+  const indices = new Uint8Array(n);
+  for (let y = 0, p = 0; y < lado; y++) {
+    for (let x = 0; x < lado; x++, p++) {
+      const o = p * 4;
+      if (transparente && data[o + 3] < 128) { indices[p] = ti; continue; }
+      const d = BAYER[((y & 3) << 2) | (x & 3)] * forca;
+      let r = data[o] + d, g = data[o + 1] + d, b = data[o + 2] + d;
+      r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+      const chave = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      let idx = cache[chave];
+      if (idx < 0) {
+        let melhor = Infinity;
+        for (let i = 0; i < nc; i++) {
+          const dr = pr[i] - r, dg = pg[i] - g, db = pb[i] - b;
+          const dist = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+          if (dist < melhor) { melhor = dist; idx = i; }
+        }
+        cache[chave] = idx;
+      }
+      indices[p] = idx;
+    }
+  }
+  return { paleta, indices, ti };
+}
+
 /* ---------- gerar GIF ---------- */
 async function gerar() {
   if (!fonte || gerando) return;
@@ -679,7 +742,7 @@ async function gerar() {
 
   try {
     gifenc ??= await import(GIFENC_URL);
-    const { GIFEncoder, quantize, applyPalette } = gifenc;
+    const { GIFEncoder } = gifenc;
     await document.fonts?.ready;
 
     const lado = ED.lado;
@@ -710,17 +773,10 @@ async function gerar() {
       quadros.push(await createImageBitmap(canvas));
 
       const { data } = ctx.getImageData(0, 0, lado, lado);
-      if (transparente) {
-        const paleta = quantize(data, 256, { format: "rgba4444", oneBitAlpha: true });
-        const indices = applyPalette(data, paleta, "rgba4444");
-        const ti = paleta.findIndex((c) => c[3] === 0);
-        gif.writeFrame(indices, lado, lado, {
-          palette: paleta, delay: atraso, transparent: ti >= 0, transparentIndex: Math.max(ti, 0), dispose: 2,
-        });
-      } else {
-        const paleta = quantize(data, 256);
-        gif.writeFrame(applyPalette(data, paleta), lado, lado, { palette: paleta, delay: atraso });
-      }
+      const { paleta, indices, ti } = quantizarQuadro(data, lado, transparente);
+      gif.writeFrame(indices, lado, lado, transparente
+        ? { palette: paleta, delay: atraso, transparent: true, transparentIndex: ti, dispose: 2 }
+        : { palette: paleta, delay: atraso });
 
       els.barra.style.width = `${((i + 1) / total) * 100}%`;
       if (i % 2 === 0) await proximoQuadro();

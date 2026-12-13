@@ -777,6 +777,7 @@ async function montarNoServidor(res) {
     body: JSON.stringify({
       gif: await paraBase64(res.blob), wav: await paraBase64(somSaida.wav),
       fundo: ED.fundo === "cor" ? ED.corFundo : "#ffffff",
+      ...(await quadrosParaEnvio(res.quadros)), fps: res.fps,
     }),
   });
   const j = await r.json();
@@ -794,8 +795,112 @@ async function montarNoServidor(res) {
   status("Figurinha com som pronta.", "ok");
 }
 
-// sem servidor: toca a animação num canvas e grava junto com o som (leva o tempo do som)
+// quadros com as cores reais para o servidor (o GIF tem só 256 cores por quadro).
+// WebP com transparência (Chrome/Edge/Android); onde o navegador não gera WebP, vai PNG.
+async function quadrosParaEnvio(quadros) {
+  if (!quadros?.length) return {};
+  const cv = document.createElement("canvas");
+  cv.width = quadros[0].width; cv.height = quadros[0].height;
+  const c = cv.getContext("2d");
+  const lista = [];
+  let ext = "webp";
+  for (const q of quadros) {
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.drawImage(q, 0, 0);
+    const b = await new Promise((ok) => cv.toBlob(ok, "image/webp", 0.92));
+    if (b.type !== "image/webp") ext = "png";
+    lista.push(await paraBase64(b));
+  }
+  return { quadros: lista, ext };
+}
+
+/* Vídeo com som feito no próprio navegador, sem tempo real: WebCodecs codifica H.264 + AAC e o
+   mp4-muxer monta um MP4 "normal" (30 quadros/s constantes, índice no começo). O MP4 do MediaRecorder
+   é fragmentado e, no celular, a captura do canvas costuma congelar: o WhatsApp mostrava só a 1ª imagem. */
+const MP4MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.mjs";
+async function codificarMp4(duracao) {
+  if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) return null;
+  const L = 512, FPS = 30;
+  let vcfg = null;
+  for (const codec of ["avc1.4d401f", "avc1.42e01f"]) { // Main 3.1, Baseline 3.1
+    const cfg = { codec, width: L, height: L, bitrate: 2_500_000, framerate: FPS, avc: { format: "avc" } };
+    if ((await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) { vcfg = cfg; break; }
+  }
+  const buf = somSaida.buffer;
+  const acfg = { codec: "mp4a.40.2", sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels, bitrate: 128_000 };
+  if (!vcfg || !(await AudioEncoder.isConfigSupported(acfg).catch(() => ({}))).supported) return null;
+
+  const { Muxer, ArrayBufferTarget } = await import(MP4MUXER_URL);
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(),
+    video: { codec: "avc", width: L, height: L, frameRate: FPS },
+    audio: { codec: "aac", sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels },
+    fastStart: "in-memory", firstTimestampBehavior: "offset",
+  });
+  let falha = null;
+  const venc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: (e) => (falha = e) });
+  const aenc = new AudioEncoder({ output: (ch, meta) => muxer.addAudioChunk(ch, meta), error: (e) => (falha = e) });
+  venc.configure(vcfg);
+  aenc.configure(acfg);
+
+  // vídeo
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = L;
+  const c = cv.getContext("2d");
+  const fundo = ED.fundo === "cor" ? ED.corFundo : "#ffffff";
+  const { quadros, fps } = somSaida;
+  const total = Math.max(1, Math.round(duracao * FPS));
+  for (let i = 0; i < total; i++) {
+    if (falha) throw falha;
+    c.fillStyle = fundo;
+    c.fillRect(0, 0, L, L);
+    c.drawImage(quadros[Math.floor((i / FPS) * fps + 1e-6) % quadros.length], 0, 0, L, L);
+    const f = new VideoFrame(cv, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+    venc.encode(f, { keyFrame: i % FPS === 0 });
+    f.close();
+    while (venc.encodeQueueSize > 8) await new Promise((ok) => setTimeout(ok, 5));
+  }
+
+  // áudio, em blocos de 1024 amostras
+  const SR = buf.sampleRate, nc = buf.numberOfChannels, n = buf.length;
+  const canais = Array.from({ length: nc }, (_, k) => buf.getChannelData(k));
+  for (let ini = 0; ini < n; ini += 1024) {
+    const tam = Math.min(1024, n - ini);
+    const dados = new Float32Array(tam * nc);
+    canais.forEach((ch, k) => dados.set(ch.subarray(ini, ini + tam), k * tam));
+    const a = new AudioData({ format: "f32-planar", sampleRate: SR, numberOfFrames: tam, numberOfChannels: nc,
+                              timestamp: Math.round((ini * 1e6) / SR), data: dados });
+    aenc.encode(a);
+    a.close();
+  }
+  await venc.flush();
+  await aenc.flush();
+  if (falha) throw falha;
+  muxer.finalize();
+  venc.close(); aenc.close();
+  return new Blob([muxer.target.buffer], { type: "video/mp4" });
+}
+
+// sem servidor: monta o MP4 no navegador; se não der, toca a animação num canvas e grava junto com o som
 async function gravarNoNavegador(duracao) {
+  try {
+    status("Montando o vídeo com som…");
+    const mp4 = somSaida.quadros?.length && (await codificarMp4(duracao));
+    if (mp4) {
+      Object.assign(somSaida, { mp4, ext: "mp4" });
+      somEls.baixarMp4.disabled = false;
+      somEls.baixarMp4.textContent = "Baixar MP4 com som";
+      somEls.baixarPar.hidden = true;
+      const f = new File([mp4], somSaida.nomeBase + ".mp4", { type: "video/mp4" });
+      somEls.compartilharMp4.hidden = !navigator.canShare?.({ files: [f] });
+      somEls.infoSom.textContent += ` MP4 de ${kb(mp4.size)}, feito no navegador.`;
+      return status("Figurinha com som pronta.", "ok");
+    }
+  } catch (e) { console.warn("WebCodecs falhou, gravando em tempo real", e); }
+  await gravarEmTempoReal(duracao);
+}
+
+async function gravarEmTempoReal(duracao) {
   const tipos = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', "video/mp4", 'video/webm;codecs="vp9,opus"', "video/webm"];
   const mime = window.MediaRecorder && tipos.find((t) => MediaRecorder.isTypeSupported(t));
   if (!mime || !somSaida.quadros?.length) {
@@ -805,6 +910,9 @@ async function gravarNoNavegador(duracao) {
   status(`Gravando o vídeo com som (${fmt(duracao)})…`);
   const cv = document.createElement("canvas");
   cv.width = cv.height = 512;
+  // precisa estar na página: fora dela, no celular, o captureStream fica no primeiro quadro
+  cv.style.cssText = "position:fixed;left:0;top:0;width:64px;height:64px;opacity:.01;pointer-events:none;z-index:-1";
+  document.body.append(cv);
   const c = cv.getContext("2d");
   const fundo = ED.fundo === "cor" ? ED.corFundo : "#ffffff";
   const ac = ctxAudio();
@@ -840,6 +948,7 @@ async function gravarNoNavegador(duracao) {
   });
   rec.stop();
   await pronto;
+  cv.remove();
   const ehMp4 = mime.startsWith("video/mp4");
   somSaida.mp4 = new Blob(partes, { type: ehMp4 ? "video/mp4" : "video/webm" });
   somSaida.ext = ehMp4 ? "mp4" : "webm";
