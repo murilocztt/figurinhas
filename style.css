@@ -328,6 +328,7 @@ input[type="color"] {
 }
 .interruptor input:checked { background: var(--tinta); }
 .interruptor input:checked::after { transform: translateX(18px); }
+.interruptor.manter-tom { margin-top: 12px; }
 
 textarea, .campo-linha input, .tempo input {
   width: 100%; border: 0; border-radius: var(--r-peq); padding: 12px 14px; background: var(--papel-2);

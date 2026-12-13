@@ -3,7 +3,7 @@
    então o que aparece na tela é o que sai no GIF. Tudo em frações do lado, para servir em 512 ou 384 px. */
 
 const ED_PADRAO = {
-  vel: 1, direcao: "normal", fps: 12,
+  vel: 1, manterTom: true, direcao: "normal", fps: 12,
   movimento: "parado", forca: 1, efeitos: [],
   texto: { conteudo: "", estilo: "meme", anim: "nenhuma", tam: 0.14, cor: "#ffffff", x: 0.5, y: 0.84 },
   filtro: "normal", ajuste: "contain", zoom: 1, panX: 0, panY: 0,

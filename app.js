@@ -1092,6 +1092,11 @@ els.texto.addEventListener("input", () => {
 els.textoTam.addEventListener("input", () => { ED.texto.tam = +els.textoTam.value; marcarDesatualizado(); });
 els.zoom.addEventListener("input", () => { ED.zoom = +els.zoom.value; marcarDesatualizado(); });
 $("#zoom-reset").addEventListener("click", () => { ED.zoom = 1; ED.panX = ED.panY = 0; els.zoom.value = 1; marcarDesatualizado(); });
+$("#manter-tom").addEventListener("change", (e) => {
+  ED.manterTom = e.target.checked;
+  if (typeof atualizarSom === "function") atualizarSom();
+  marcarDesatualizado();
+});
 $("#sombra").addEventListener("change", (e) => { ED.sombra = e.target.checked; marcarDesatualizado(); });
 els.corFundo.oninput = () => { ED.corFundo = els.corFundo.value; marcarDesatualizado(); };
 $("#resetar-visual").addEventListener("click", () => {

@@ -693,6 +693,50 @@ function codificarWav(buf) {
   return new Blob([view], { type: "audio/wav" });
 }
 
+/* Muda a duração do som sem mudar o tom (WSOLA): recorta pedacinhos de ~40 ms do original, cada um
+   no ponto em que melhor emenda com o anterior, e sobrepõe com janela suave. taxa 2 = metade do tempo. */
+function esticarTempo(buf, taxa) {
+  const sr = buf.sampleRate, nc = buf.numberOfChannels, n = buf.length;
+  const N = 2 * Math.round(sr * 0.02);          // janela ~40 ms
+  const Hs = N / 2;                              // passo na saída (50% de sobreposição)
+  const Ha = Hs * taxa;                          // passo na entrada
+  const tol = Math.round(sr * 0.01);             // procura a melhor emenda até ±10 ms
+  const total = Math.max(1, Math.round(n / taxa));
+  const ent = Array.from({ length: nc }, (_, c) => buf.getChannelData(c));
+  const mono = new Float32Array(n);
+  ent.forEach((ch) => { for (let i = 0; i < n; i++) mono[i] += ch[i]; });
+  const sai = Array.from({ length: nc }, () => new Float32Array(total + N));
+  const jan = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  const corr = (a, b, passo) => { // semelhança entre mono[a..] e mono[b..] na sobreposição
+    let s = 0;
+    for (let i = 0; i < Hs; i += passo) s += mono[a + i] * mono[b + i];
+    return s;
+  };
+  let anterior = 0; // onde começou o último pedaço usado na entrada
+  for (let k = 0, o = 0; o < total; k++, o += Hs) {
+    let pos = Math.round(k * Ha);
+    if (k > 0) {
+      const alvo = anterior + Hs; // continuação natural do pedaço anterior
+      const de = Math.max(0, pos - tol), ate = Math.min(n - N, pos + tol);
+      if (alvo + Hs <= n && de <= ate) {
+        let melhor = -Infinity, m = pos;
+        for (let p = de; p <= ate; p += 4) { const v = corr(alvo, p, 2); if (v > melhor) { melhor = v; m = p; } }
+        for (let p = Math.max(de, m - 3); p <= Math.min(ate, m + 3); p++) { const v = corr(alvo, p, 1); if (v > melhor) { melhor = v; m = p; } }
+        pos = m;
+      }
+    }
+    pos = Math.max(0, Math.min(pos, n - 1));
+    anterior = pos;
+    for (let c = 0; c < nc; c++) {
+      const e = ent[c], s = sai[c];
+      for (let i = 0; i < N && pos + i < n; i++) s[o + i] += e[pos + i] * (k === 0 && i < Hs ? 1 : jan[i]);
+    }
+  }
+  const out = new AudioBuffer({ length: total, numberOfChannels: nc, sampleRate: sr });
+  sai.forEach((s, c) => out.copyToChannel(s.subarray(0, total), c));
+  return out;
+}
+
 async function renderizarSom({ ini, dur, vel, direcao, estatica, duracaoFinal }) {
   const volume = +somEls.volume.value;
   let partes, taxa = 1, saida;
@@ -701,6 +745,10 @@ async function renderizarSom({ ini, dur, vel, direcao, estatica, duracaoFinal })
     const ida = () => recorte(buf, ini, dur, false), volta = () => recorte(buf, ini, dur, true);
     partes = direcao === "reverso" ? [volta()] : direcao === "bumerangue" ? [ida(), volta()] : [ida()];
     taxa = vel;
+    if (ED.manterTom && vel !== 1) { // acelera/desacelera sem a voz ficar fina ou grossa
+      partes = partes.map((p) => esticarTempo(p, vel));
+      taxa = 1;
+    }
     saida = duracaoFinal;
   } else {
     const { buffer, ini: a, fim: b } = somEscolhido;
